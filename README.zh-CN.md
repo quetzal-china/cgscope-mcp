@@ -50,3 +50,5 @@ uv run cgscope --pid "$$"
 | `unknown` / `unavailable` | 控制器、任务或挂载信息不足，详见 `notes` 和证据。 |
 
 这个工具只读取 Linux cgroup v2。它无法从 WSL 推出 Windows 主机的物理内存，也无法据此直接决定程序该开多少个线程。运行检查不需要 root。
+
+如果 cgscope 报告 `unlimited`，运行时却读到了一个有限的内存预算，可以用 `prlimit --pid <Linux PID> --as --data` 核对进程自身的软限制。我们在同一进程里测到了这种情况：cgroup 没设内存上限，libuv 读到的数据段限制为 96 MiB。[实际对照](docs/reproduce.md#check-a-runtimes-idea-of-available-memory)

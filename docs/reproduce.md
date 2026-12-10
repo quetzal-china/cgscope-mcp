@@ -42,3 +42,12 @@ The tool returned `cpu.value = 0.5` and `memory.value = 536870912`, both with st
 | 300 MiB on its parent slice | max | 18446744073709551615 | 300 MiB, from the parent |
 
 If a runtime appears to have the wrong memory budget, run `cgscope --pid <worker-pid> --json` while the worker is alive. Compare the reported `memory.source` with the raw kernel file and with the runtime's own value. This checks the hard ceiling. Free memory, heap size and the cause of a previous process exit each need separate measurements.
+
+There is also a legitimate reason for the two numbers to differ. In a cgroup
+with `memory.max = max` throughout the hierarchy, we gave one process a 256 MiB
+soft address-space limit and a 96 MiB soft data-segment limit. cgscope still
+reported `memory.status = unlimited`. In that same process, libuv v1.x
+(`26f0ed0d`) returned 96 MiB from `uv_get_constrained_memory()`.
+On Linux, `prlimit --pid <worker-pid> --as --data` shows those two process
+limits. Check them before changing the parent cgroup's configuration.
+[How libuv reads Unix resource limits](https://github.com/libuv/libuv/blob/26f0ed0d723770a01cb8057a1f01595e65bd21cc/src/unix/core.c#L2185-L2205)
