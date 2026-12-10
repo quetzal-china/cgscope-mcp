@@ -8,7 +8,13 @@ Give cgscope a Linux PID. It walks the visible cgroup v2 hierarchy and shows whe
 
 ## Try the CLI
 
-From this checkout on Linux or inside WSL, with Python 3.11+ and uv:
+On Linux or in WSL, try the released CLI against your shell, or replace `$$` with a running worker's PID. This needs uv and Python 3.11+.
+
+```sh
+uvx --from https://github.com/quetzal-china/cgscope-mcp/releases/download/v0.1.0/cgscope_mcp-0.1.0-py3-none-any.whl cgscope --pid "$$"
+```
+
+From a checkout, use the project's locked dependencies:
 
 ```sh
 uv sync --locked

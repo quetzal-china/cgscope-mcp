@@ -4,7 +4,13 @@
 
 ## 先查一个进程
 
-在 Linux 或 Debian WSL 中运行。需要 Python 3.11 或更高版本，以及 uv。
+在 Linux 或 Debian WSL 中，有 uv 和 Python 3.11+ 就可以直接试发布版。下面这条命令查当前 shell 的 PID。
+
+```sh
+uvx --from https://github.com/quetzal-china/cgscope-mcp/releases/download/v0.1.0/cgscope_mcp-0.1.0-py3-none-any.whl cgscope --pid "$$"
+```
+
+需要按仓库锁定的依赖版本运行时，使用本地 checkout。
 
 ```sh
 git clone https://github.com/quetzal-china/cgscope-mcp.git

@@ -31,3 +31,14 @@ We also tested a user-owned temporary slice with the same two limits. A child se
 | `memory.max` | `536870912` |
 
 The tool returned `cpu.value = 0.5` and `memory.value = 536870912`, both with status `limited`. The source paths ended in `parent.slice/cpu.max` and `parent.slice/memory.max`. Reading just the two child files misses both limits. After the test the user manager unloaded the service and slice, and both cgroup directories disappeared.
+
+## Check a runtime's idea of available memory
+
+[libuv issue #5392](https://github.com/libuv/libuv/issues/5392) reports a difference between setting a limit on a service and setting it on a parent slice. We compared Debian's libuv 1.50.0 and cgscope v0.1.0 in a process running under each configuration. The libuv column is the raw result of `uv_get_constrained_memory()`.
+
+| Limit placement | Process cgroup's `memory.max` | libuv result (bytes) | cgscope result |
+|---|---:|---:|---|
+| 256 MiB on the service | 268435456 | 268435456 | 256 MiB, from the service |
+| 300 MiB on its parent slice | max | 18446744073709551615 | 300 MiB, from the parent |
+
+If a runtime appears to have the wrong memory budget, run `cgscope --pid <worker-pid> --json` while the worker is alive. Compare the reported `memory.source` with the raw kernel file and with the runtime's own value. This checks the hard ceiling. Free memory, heap size and the cause of a previous process exit each need separate measurements.
