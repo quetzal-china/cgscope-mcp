@@ -27,20 +27,27 @@ uv run cgscope --pid "$$"
 
 ## 接入桌面上的 MCP 客户端
 
-如果代码在 Debian WSL 的 `/home/me/src/cgscope-mcp`，Windows 客户端可以直接启动 `wsl.exe`。把示例中的仓库路径和 uv 路径换成自己的。可以在 Debian 中运行 `command -v uv` 查看路径。
+Windows 客户端可以用 `wsl.exe` 在工作进程所在的发行版启动发布版。先在该发行版的终端运行 `command -v uvx`，将输出的绝对路径填入下面的配置。发行版名称与 `wsl -l -q` 列出的名称一致。
 
 ```json
 {
   "mcpServers": {
     "cgscope": {
       "command": "wsl.exe",
-      "args": ["-d", "Debian", "--", "/home/me/.local/bin/uv", "--directory", "/home/me/src/cgscope-mcp", "run", "--locked", "cgscope-mcp"]
+      "args": [
+        "-d", "Debian", "--exec", "/home/me/.local/bin/uvx",
+        "--from",
+        "https://github.com/quetzal-china/cgscope-mcp/releases/download/v0.1.0/cgscope_mcp-0.1.0-py3-none-any.whl",
+        "cgscope-mcp"
+      ]
     }
   }
 }
 ```
 
-可以直接问客户端：“查一下 Linux PID 1234 的内存上限。给出限制它的文件和值，并说明能不能看到所有祖先。”Linux 客户端的配置见 [English README](README.md#connect-an-mcp-client)。
+首次连接需要下载 wheel 和依赖。如果客户端等到超时，先用同一个 WSL 用户运行上面的 CLI 命令，再重新加载客户端配置。在 Qwen Code 中，可以运行 `qwen mcp list` 查看 `cgscope` 是否显示为 `Connected`。
+
+在 WSL 终端运行 `echo $$`，保持终端打开，再用输出的 PID 问客户端：“这个进程的内存上限是多少？给我设置它的文件和值。”平时排查构建任务时，换成 worker 的 Linux PID 即可。[Linux 客户端配置](README.md#connect-an-mcp-client)
 
 ## 如何判断结果
 

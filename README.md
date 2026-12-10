@@ -29,20 +29,28 @@ If you tried it during a slow or failed job, [tell us whether it changed your ne
 
 ## Connect an MCP client
 
-Add a stdio server to your client's configuration. Replace the directory with this checkout's absolute path and make sure `uv` is on the client's PATH. Run the server in the Linux environment whose processes you want to inspect.
+For a client running on Linux, add this stdio server to the client's configuration. It runs the released wheel. If the client cannot find `uvx`, use the absolute path printed by `command -v uvx`.
 
 ```json
 {
   "mcpServers": {
     "cgscope": {
-      "command": "uv",
-      "args": ["--directory", "/absolute/path/to/cgscope-mcp", "run", "--locked", "cgscope-mcp"]
+      "command": "uvx",
+      "args": [
+        "--from",
+        "https://github.com/quetzal-china/cgscope-mcp/releases/download/v0.1.0/cgscope_mcp-0.1.0-py3-none-any.whl",
+        "cgscope-mcp"
+      ]
     }
   }
 }
 ```
 
-The tool is `inspect_cgroup_limits`. Call it with `{}` for the server or `{"pid": 1234}` for a visible process. A useful question is “Which visible cgroup limits PID 1234's memory? Show the source file and tell me if any ancestors are hidden.”
+For a Windows client inspecting tasks in WSL, launch the server inside the target distribution. Use the [Windows / WSL configuration](README.zh-CN.md#接入桌面上的-mcp-客户端).
+
+If the first connection times out while uv downloads the wheel and its dependencies, run the CLI example above in the same Linux account first. In Qwen Code, `qwen mcp list` shows `cgscope` as `Connected` after a successful handshake.
+
+Reload the client's MCP configuration. To try `inspect_cgroup_limits`, run `echo $$` in a shell alongside the workload and keep it open. Ask “Which visible cgroup limits PID 1234's memory? Show me the file that sets it,” substituting the PID you just printed. For a real incident, use the running worker's Linux PID. A call with `{}` inspects the MCP server itself.
 
 ## Read the answer
 
