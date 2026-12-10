@@ -69,6 +69,6 @@ uv run --locked pytest
 uv build
 ```
 
-Per-controller fixtures cover nested limits without requiring elevated privileges; a protocol test starts the actual stdio server and calls it with the official SDK. On unsupported platforms the tool returns a structured unavailable result.
+The tests build small cgroup trees and call the stdio server through the official SDK. A separate [container check](.github/workflows/container.yml) runs the CLI in a private cgroup namespace with a real 512 MiB limit and half a CPU. It compares the report with the container's kernel files and checks that hidden ancestors are reported. On unsupported platforms the tool returns a structured unavailable result.
 
 Licensed under [MIT](LICENSE).

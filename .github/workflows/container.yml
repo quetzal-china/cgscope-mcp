@@ -1,0 +1,32 @@
+name: Container limits
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  private-cgroup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test a private cgroup with finite CPU and memory
+        env:
+          PYTHON_DIGEST: sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+        run: |
+          # ECR and Docker Hub publish the same official Python 3.13-slim manifest.
+          image="public.ecr.aws/docker/library/python:3.13-slim@$PYTHON_DIGEST"
+          if ! docker pull "$image"; then
+            image="docker.io/library/python:3.13-slim@$PYTHON_DIGEST"
+            docker pull "$image"
+          fi
+          docker run --rm --pull=never --cgroupns=private --cpus=0.5 --memory=512m \
+            --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --user=65534:65534 --env PYTHONPATH=/src --env PYTHONDONTWRITEBYTECODE=1 \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/src,dst=/src,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/tests/check_container_report.py,dst=/check.py,readonly" \
+            "$image" python /check.py -v
