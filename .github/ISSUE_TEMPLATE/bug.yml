@@ -1,0 +1,23 @@
+name: Bug report
+description: Report a wrong limit, missing evidence, or a problem running cgscope.
+body:
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: How can I reproduce this?
+      description: Include the CLI command or MCP tool call. A small example with made-up cgroup names is welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did cgscope report, and what did you expect?
+      description: For a wrong limit, include the relevant evidence lines and the raw value you expected cgscope to use. Replace private path components consistently so the parent and child can still be identified.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Where did you run it?
+      description: A kernel version, environment, and cgscope revision help narrow it down. Omit hostnames and workload IDs.
+      placeholder: Debian on WSL 2, kernel 6.x, cgscope commit abc1234

@@ -1,0 +1,34 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cgscope-mcp"
+version = "0.1.0"
+description = "Explain which visible Linux cgroup limits a process, with the kernel files to prove it."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = ["mcp>=2.3,<3", "pydantic>=2.12,<3"]
+
+[project.urls]
+Repository = "https://github.com/quetzal-china/cgscope-mcp"
+Issues = "https://github.com/quetzal-china/cgscope-mcp/issues"
+
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+default = true
+
+[project.scripts]
+cgscope-mcp = "cgscope_mcp.server:main"
+cgscope = "cgscope_mcp.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8,<10"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cgscope_mcp"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

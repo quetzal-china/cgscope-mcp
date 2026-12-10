@@ -1,0 +1,74 @@
+# cgscope-mcp
+
+[简体中文](README.zh-CN.md)
+
+A worker can show `memory.max = max` and still hit a 512 MiB ceiling. The limit may be one directory up. We saw this with a pair of user systemd units on Debian WSL. gVisor reported the same problem in a Kubernetes pod. [gVisor issue #9580](https://github.com/gvisor/gvisor/issues/9580)
+
+Give cgscope a Linux PID. It walks the visible cgroup v2 hierarchy and shows where that task gets its CPU and memory limits. It works as a CLI or as one read-only tool in an MCP client.
+
+## Try the CLI
+
+From this checkout on Linux or inside WSL, with Python 3.11+ and uv:
+
+```sh
+uv sync --locked
+uv run cgscope
+uv run cgscope --pid "$$"
+uv run cgscope --pid "$$" --json
+```
+
+Use a PID as numbered in the server's procfs. You can pass the PID of a running build worker or service visible to your user. Omitting it inspects the CLI or MCP server process itself. In a threaded cgroup, different threads of a process can have different CPU limits. A query describes the task at that PID or TID. The CLI returns exit status 1 when it cannot inspect the target, and 2 for invalid arguments.
+
+## Connect an MCP client
+
+Add a stdio server to your client's configuration. Replace the directory with this checkout's absolute path and make sure `uv` is on the client's PATH. Run the server in the Linux environment whose processes you want to inspect.
+
+```json
+{
+  "mcpServers": {
+    "cgscope": {
+      "command": "uv",
+      "args": ["--directory", "/absolute/path/to/cgscope-mcp", "run", "--locked", "cgscope-mcp"]
+    }
+  }
+}
+```
+
+The tool is `inspect_cgroup_limits`. Call it with `{}` for the server or `{"pid": 1234}` for a visible process. A useful question is “Which visible cgroup limits PID 1234's memory? Show the source file and tell me if any ancestors are hidden.”
+
+## Read the answer
+
+In our Debian check the child service had `memory.max = max`. Its parent slice set `memory.max = 536870912` and `cpu.max = 50000 100000`. A query for the child's PID returned 512 MiB and 0.5 CPU, both attributed to files in the parent slice. The server's own cgroup had neither limit. [Reproduce the check](docs/reproduce.md)
+
+The `memory` record looks like this, with the workload names shortened:
+
+| Field | Example | Meaning |
+|---|---|---|
+| `status` | `limited` | A finite ceiling was observed in a fully inspected visible hierarchy. |
+| `value` | `536870912` | Byte ceiling shared by the processes under the limiting cgroup. |
+| `source` | `/sys/fs/cgroup/pod/memory.max` | One level with the tightest observed limit. |
+| `evidence` | The leaf, the parent and the hierarchy root | Each entry contains its path, raw kernel text when available, and interpretation. |
+
+CPU bandwidth uses the lowest quota/period ratio found in `cpu.max`. A value of 0.5 means half a CPU's time averaged over the quota periods. Memory uses the smallest finite `memory.max`. Both resources are shared with other tasks in the limiting group. Available memory, cpuset affinity, thread count, pressure and transient throttling are separate measurements. [Linux cgroup v2 documentation](https://docs.kernel.org/admin-guide/cgroup-v2.html)
+
+`unlimited` means no finite hard cap was observed along a complete hierarchy for that controller. The VM and machine still have finite capacity. `partial` means a hidden or unreadable level could impose a tighter bound. A finite value in a partial result is still a useful upper bound. `unknown` means the resource could not be assessed, and `unavailable` at the report level means no usable hierarchy or target could be inspected.
+
+## Scope and data access
+
+The server reads procfs membership, the observer's mount table, and cgroup v2 controller files. It opens the target's proc directory to keep its identity stable across PID reuse and checks membership again at the end of the sample. Controller files are separate kernel reads. They can change while the report is being assembled.
+
+The server runs with the caller's permissions. A target can fall outside the observer's cgroup namespace or its readable mount. Run the server or CLI closer to the workload when the returned evidence is incomplete. Reports include cgroup directory names which may identify workloads. No network transport, arbitrary file reader, process command lines, or write operation is exposed by the tool.
+
+For ranking cgroups by load, pressure or OOM events, see [cgroup-mcp](https://github.com/joemckenney/cgroup-mcp). For host-level system metrics including the current process's limit, see [CMDOP sys_metrics](https://docs.cmdop.ai/reference/tools/sys_metrics). cgscope focuses on explaining ceilings for a selected PID and showing the ancestor responsible.
+
+## Development
+
+```sh
+uv sync --locked
+uv run --locked pytest
+uv build
+```
+
+Per-controller fixtures cover nested limits without requiring elevated privileges; a protocol test starts the actual stdio server and calls it with the official SDK. On unsupported platforms the tool returns a structured unavailable result.
+
+Licensed under [MIT](LICENSE).

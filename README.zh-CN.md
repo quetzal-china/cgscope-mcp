@@ -1,0 +1,46 @@
+# cgscope-mcp
+
+构建任务明明只分到 512 MiB，为什么进程所在目录的 `memory.max` 却写着 `max`？Linux 可以把限额设在上一级。cgscope 从指定任务的 cgroup 往上读，返回最紧的 CPU、内存上限，以及设置它的文件。[gVisor 遇到的实际案例](https://github.com/gvisor/gvisor/issues/9580)
+
+## 先查一个进程
+
+在 Linux 或 Debian WSL 中运行。需要 Python 3.11 或更高版本，以及 uv。
+
+```sh
+git clone https://github.com/quetzal-china/cgscope-mcp.git
+cd cgscope-mcp
+uv sync --locked
+uv run cgscope --pid "$$"
+```
+
+把 `$$` 换成构建进程的 Linux PID，就能查该任务。加 `--json` 可保存完整证据。省略 PID 时，结果属于查询工具自身。
+
+读 CPU 时注意单位：`50000 100000` 表示每 100 毫秒最多使用 50 毫秒 CPU 时间，相当于 0.5 核的带宽。这一层下的任务共享配额。内存字段以字节为单位，`536870912` 对应 512 MiB。
+
+## 接入桌面上的 MCP 客户端
+
+如果代码在 Debian WSL 的 `/home/me/src/cgscope-mcp`，Windows 客户端可以直接启动 `wsl.exe`。把示例中的仓库路径和 uv 路径换成自己的。可以在 Debian 中运行 `command -v uv` 查看路径。
+
+```json
+{
+  "mcpServers": {
+    "cgscope": {
+      "command": "wsl.exe",
+      "args": ["-d", "Debian", "--", "/home/me/.local/bin/uv", "--directory", "/home/me/src/cgscope-mcp", "run", "--locked", "cgscope-mcp"]
+    }
+  }
+}
+```
+
+可以直接问客户端：“查一下 Linux PID 1234 的内存上限。给出限制它的文件和值，并说明能不能看到所有祖先。”Linux 客户端的配置见 [English README](README.md#connect-an-mcp-client)。
+
+## 如何判断结果
+
+| 结果 | 含义 |
+|---|---|
+| `limited` | 找到有限配额，`source` 给出最紧的来源，`evidence` 列出逐层读数。 |
+| `unlimited` | 在完整检查的层级内没有发现该控制器的有限硬上限。机器本身仍有容量限制。 |
+| `partial` | 部分祖先不可见或无法读取。如果给了数值，更外层仍可能收紧它。 |
+| `unknown` / `unavailable` | 控制器、任务或挂载信息不足，详见 `notes` 和证据。 |
+
+这个工具只读取 Linux cgroup v2。它无法从 WSL 推出 Windows 主机的物理内存，也无法据此直接决定程序该开多少个线程。运行检查不需要 root。

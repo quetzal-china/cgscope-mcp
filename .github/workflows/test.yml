@@ -1,0 +1,32 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install locked dependencies
+        run: uv sync --locked
+      - name: Test procfs fixtures and stdio
+        run: uv run --locked pytest -q
+      - name: Build and smoke-test the wheel
+        if: matrix.python == '3.13'
+        run: |
+          uv build
+          uv venv "$RUNNER_TEMP/cgscope-wheel"
+          uv pip install --python "$RUNNER_TEMP/cgscope-wheel/bin/python" dist/*.whl
+          "$RUNNER_TEMP/cgscope-wheel/bin/cgscope" --help

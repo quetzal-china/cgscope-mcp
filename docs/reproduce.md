@@ -1,0 +1,33 @@
+# Verify a process limit on Linux
+
+This example runs an idle process with a 512 MiB memory ceiling and a CPU bandwidth quota of 50%. It uses the current user's systemd manager on a cgroup v2 system. Run it from a checkout with Python 3.11+ and uv. On WSL, use a distribution with a working user manager and CPU and memory controllers delegated to it.
+
+```sh
+uv sync --locked
+(
+  set -eu
+  unit="cgscope-demo-$(cat /proc/sys/kernel/random/uuid).service"
+  systemd-run --user --quiet --collect --unit="$unit" \
+    --property=MemoryMax=512M --property=CPUQuota=50% /usr/bin/sleep 60
+  trap 'systemctl --user stop "$unit" >/dev/null 2>&1 || true' EXIT
+  pid=$(systemctl --user show "$unit" --property=MainPID --value)
+  group=$(systemctl --user show "$unit" --property=ControlGroup --value)
+  cat "/sys/fs/cgroup$group/cpu.max" "/sys/fs/cgroup$group/memory.max"
+  uv run --locked cgscope --pid "$pid" --json
+)
+```
+
+On Debian WSL2 the two file reads returned `50000 100000` and `536870912`. The JSON reported 0.5 CPUs of bandwidth and 536870912 bytes. Both `source` fields pointed to the files just read. A tighter ancestor on another machine can change the result. The shell stops the unit when it exits, and `--collect` lets systemd unload it. The sleep also exits on its own after 60 seconds.
+
+## When the parent sets the limit
+
+We also tested a user-owned temporary slice with the same two limits. A child service in that slice ran an idle process without setting a CPU quota or memory ceiling of its own. The MCP client passed the child's PID to `inspect_cgroup_limits`. These were the actual kernel reads, with the unit names shortened.
+
+| Kernel file relative to the test slice | Raw value |
+|---|---|
+| `child.service/cpu.max` | File absent at this level |
+| `child.service/memory.max` | `max` |
+| `cpu.max` | `50000 100000` |
+| `memory.max` | `536870912` |
+
+The tool returned `cpu.value = 0.5` and `memory.value = 536870912`, both with status `limited`. The source paths ended in `parent.slice/cpu.max` and `parent.slice/memory.max`. Reading just the two child files misses both limits. After the test the user manager unloaded the service and slice, and both cgroup directories disappeared.
