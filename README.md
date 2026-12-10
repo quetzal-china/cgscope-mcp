@@ -25,6 +25,8 @@ uv run cgscope --pid "$$" --json
 
 Use a PID as numbered in the server's procfs. You can pass the PID of a running build worker or service visible to your user. Omitting it inspects the CLI or MCP server process itself. In a threaded cgroup, different threads of a process can have different CPU limits. A query describes the task at that PID or TID. The CLI returns exit status 1 when it cannot inspect the target, and 2 for invalid arguments.
 
+If you tried it during a slow or failed job, [tell us whether it changed your next step](https://github.com/quetzal-china/cgscope-mcp/issues/1). A case where the build log already had the answer is useful too.
+
 ## Connect an MCP client
 
 Add a stdio server to your client's configuration. Replace the directory with this checkout's absolute path and make sure `uv` is on the client's PATH. Run the server in the Linux environment whose processes you want to inspect.
