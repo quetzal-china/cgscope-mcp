@@ -67,6 +67,8 @@ The `memory` record looks like this, with the workload names shortened:
 
 CPU bandwidth uses the lowest quota/period ratio found in `cpu.max`. A value of 0.5 means half a CPU's time averaged over the quota periods. Memory uses the smallest finite `memory.max`. Both resources are shared with other tasks in the limiting group. Available memory, cpuset affinity, thread count, pressure and transient throttling are separate measurements. [Linux cgroup v2 documentation](https://docs.kernel.org/admin-guide/cgroup-v2.html)
 
+In one test, libuv reported 8 available CPUs. cgscope found that the worker's group had just 2 CPUs of bandwidth; the 8-CPU quota belonged to its parent. [Compare the two kernel readings](docs/reproduce.md#when-a-runtime-reports-eight-cpus-for-a-two-cpu-quota)
+
 `unlimited` means no finite hard cap was observed along a complete hierarchy for that controller. The VM and machine still have finite capacity. `partial` means a hidden or unreadable level could impose a tighter bound. A finite value in a partial result is still a useful upper bound. `unknown` means the resource could not be assessed, and `unavailable` at the report level means no usable hierarchy or target could be inspected.
 
 ## Scope and data access

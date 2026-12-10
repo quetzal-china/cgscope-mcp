@@ -25,6 +25,8 @@ uv run cgscope --pid "$$"
 
 读 CPU 时注意单位：`50000 100000` 表示每 100 毫秒最多使用 50 毫秒 CPU 时间，相当于 0.5 核的带宽。这一层下的任务共享配额。内存字段以字节为单位，`536870912` 对应 512 MiB。
 
+一次实测中，libuv 报告可用 CPU 数是 8，cgscope 在同一进程读到子组只有 2 核的带宽。沿证据往上看，8 核是父组的配额。两层的配额交换后，cgscope 仍报告 2 核，来源也随之变成父组。[查看两组内核读数](docs/reproduce.md#when-a-runtime-reports-eight-cpus-for-a-two-cpu-quota)
+
 ## 接入桌面上的 MCP 客户端
 
 Windows 客户端可以用 `wsl.exe` 在工作进程所在的发行版启动发布版。先在该发行版的终端运行 `command -v uvx`，将输出的绝对路径填入下面的配置。发行版名称与 `wsl -l -q` 列出的名称一致。
