@@ -34,22 +34,14 @@ The tool returned `cpu.value = 0.5` and `memory.value = 536870912`, both with st
 
 ## When a runtime reports eight CPUs for a two-CPU quota
 
-We checked a case from the libuv issue tracker using two temporary systemd
-units on Debian WSL2. In each service the same process called
-`uv_available_parallelism()` from libuv `26f0ed0d` and inspected its own
-limits with cgscope v0.1.0. Its CPU affinity allowed 14 logical CPUs in both
-runs. The table gives the raw `cpu.max` values. [Upstream report](https://github.com/libuv/libuv/issues/5375)
+We reproduced [libuv #5375](https://github.com/libuv/libuv/issues/5375) in two temporary systemd units on Debian WSL2. In each service one process called `uv_available_parallelism()` from three builds of libuv, then inspected its own PID with cgscope v0.1.0. The process could run on 14 logical CPUs. The first two columns give the kernel's raw `cpu.max` values.
 
-| Parent slice | Child service | libuv | cgscope bandwidth and source |
-|---|---|---:|---|
-| `800000 100000` | `200000 100000` | 8 | 2 CPUs, child service |
-| `200000 100000` | `800000 100000` | 2 | 2 CPUs, parent slice |
+| Parent slice | Child service | libuv v1.53.0 | Before fix (`9c2ddf3e`) | After fix (`156e63c9`) | cgscope bandwidth and source |
+|---|---|---:|---:|---:|---|
+| `800000 100000` | `200000 100000` | 8 | 8 | 2 | 2 CPUs, child service |
+| `200000 100000` | `800000 100000` | 2 | 2 | 2 | 2 CPUs, parent slice |
 
-On a worker with this symptom, inspect `cgscope --pid <worker-pid> --json`.
-The `cpu.source` file shows which group shares the two-CPU budget. To see
-where the worker's thread can actually run, use `taskset -pc <worker-pid>`.
-These were idle probes. A throughput or latency diagnosis needs measurements
-under load. The libuv fix is tracked in [PR #5377](https://github.com/libuv/libuv/pull/5377).
+[libuv merged the fix into v1.x](https://github.com/libuv/libuv/pull/5377). To check a deployed Node worker, log `process.versions.uv` and `os.availableParallelism()` in that worker. While it is running, use `cgscope --pid <worker-pid> --json` to find the quota in `cpu.source`. A parent quota is shared with sibling groups. Use `taskset -pc <worker-pid>` to check the thread's affinity. The table records idle probes. Diagnosing slow work also requires measurements under load.
 
 ## Check a runtime's idea of available memory
 

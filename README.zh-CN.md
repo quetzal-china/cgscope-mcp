@@ -25,7 +25,7 @@ uv run cgscope --pid "$$"
 
 读 CPU 时注意单位：`50000 100000` 表示每 100 毫秒最多使用 50 毫秒 CPU 时间，相当于 0.5 核的带宽。这一层下的任务共享配额。内存字段以字节为单位，`536870912` 对应 512 MiB。
 
-一次实测中，libuv 报告可用 CPU 数是 8，cgscope 在同一进程读到子组只有 2 核的带宽。沿证据往上看，8 核是父组的配额。两层的配额交换后，cgscope 仍报告 2 核，来源也随之变成父组。[查看两组内核读数](docs/reproduce.md#when-a-runtime-reports-eight-cpus-for-a-two-cpu-quota)
+父组给了 8 核带宽、worker 自身只分到 2 核时，我们测到 libuv v1.53.0 报告有 8 核可用，上游修复后返回 2。把父子配额对调，cgscope 仍读到 2 核，指出的限额文件从子组移到了父组。要调整配额时，这个路径能告诉你该查哪一层。[查看实测对照](docs/reproduce.md#when-a-runtime-reports-eight-cpus-for-a-two-cpu-quota)
 
 ## 接入桌面上的 MCP 客户端
 
