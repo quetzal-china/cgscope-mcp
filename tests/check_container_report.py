@@ -59,7 +59,7 @@ class ContainerReportTests(unittest.TestCase):
         report = self.cli_report(pid=2**31 - 1, expected_exit=1)
         self.assertEqual(report["status"], "unavailable")
         self.assertIsNone(report["mount"])
-        for name in ("cpu", "memory", "pids")
+        for name in ("cpu", "memory", "pids"):
             resource = report[name]
             self.assertEqual(resource["status"], "unknown")
             self.assertIsNone(resource["value"])
