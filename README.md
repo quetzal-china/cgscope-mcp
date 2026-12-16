@@ -41,7 +41,11 @@ Run `uv run --locked cgscope --pid "$pid" --json` from a checkout, preferably ou
 - `pids.value` is 4. Its `source` is the worker's `pids.max`.
 - `pids.remaining` is 0. Its `remaining_source` is the parent's `pids.max`. Check sibling workloads there. Each finite cap in `evidence` has a `current` entry with the matching count, path and read status.
 
-Threads count as tasks. At each finite limit, cgscope subtracts usage at that level and clamps negative results to zero. It keeps the smallest observed margin, preferring the closest group on ties. Missing counts or hidden ancestors can make the result partial. A null margin means no usable pair was observed. Reads happen at different times, and even a positive margin can't guarantee a fork. In a separate test, lowering just the worker's `RLIMIT_NPROC` produced the same error with three slots left. [Kernel PID controller](https://docs.kernel.org/admin-guide/cgroup-v2.html#pid) · [Other causes of EAGAIN](https://man7.org/linux/man-pages/man2/fork.2.html)
+Threads count as tasks, including the observer if it shares the group. At each finite limit, cgscope subtracts usage at that level and clamps negative results to zero. It keeps the smallest observed margin, preferring the closest group on ties.
+
+Check `pids.status` before interpreting the margin. With a missing count or hidden ancestor, a `partial` result uses only complete pairs. The margin can even exceed the smallest known cap if that cap's usage was unreadable. A null margin means there was no usable pair. An unavailable PID controller can make the overall report partial while CPU and memory remain fully readable.
+
+Reads happen at different times, and even a positive margin can't guarantee a fork. In a separate test, lowering just the worker's `RLIMIT_NPROC` produced the same error with three slots left. [Kernel PID controller](https://docs.kernel.org/admin-guide/cgroup-v2.html#pid) · [Other causes of EAGAIN](https://man7.org/linux/man-pages/man2/fork.2.html)
 
 ## Connect an MCP client
 

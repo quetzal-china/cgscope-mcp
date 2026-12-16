@@ -41,7 +41,11 @@ uv run cgscope --pid "$$"
 - `pids.value` 为 4，`source` 指向 worker 的 `pids.max`。
 - `pids.remaining` 为 0，`remaining_source` 指向父组的 `pids.max`。先查共享这一层的其他任务。每条有限上限的 `evidence` 都带有同层 `current` 读数、路径和读取状态。
 
-线程也占名额。逐层用上限减去同层任务数，负值按 0 处理，取最小余量。并列时优先显示离目标最近的一层。读不到计数或祖先不可见时，结果可能是 `partial`。没有可计算的读数对时，余量为 `null`。这些文件分次读取，有余量也无法保证下一次创建成功。对照实验里，仅调低进程的 `RLIMIT_NPROC` 就能让剩余 3 个名额的 worker 也报同样的错误。[内核计数语义](https://docs.kernel.org/admin-guide/cgroup-v2.html#pid) · [fork 的其他失败原因](https://man7.org/linux/man-pages/man2/fork.2.html)
+线程也占名额。在同组运行的查询工具本身也会计入。逐层用上限减去同层任务数，负值按 0 处理，取最小余量。并列时优先显示离目标最近的一层。
+
+先看 `pids.status`。读不到某层计数或祖先不可见时，`partial` 结果只用读数完整的层级计算余量。如果恰好缺少最小上限那层的计数，算出的余量甚至可能大于这个上限。没有可计算的读数对时，余量为 `null`。任务数控制器不可用时，总状态可能是 `partial`，此时仍可单独查看 CPU 和内存的状态。
+
+这些文件分次读取，有余量也无法保证下一次创建成功。对照实验里，仅调低进程的 `RLIMIT_NPROC` 就能让剩余 3 个名额的 worker 也报同样的错误。[内核计数语义](https://docs.kernel.org/admin-guide/cgroup-v2.html#pid) · [fork 的其他失败原因](https://man7.org/linux/man-pages/man2/fork.2.html)
 
 ## 接入桌面上的 MCP 客户端
 
