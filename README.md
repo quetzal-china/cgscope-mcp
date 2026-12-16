@@ -36,7 +36,9 @@ One worker used just one of four task slots. When a sibling added a thread, the 
 | Worker | 1 | 4 | 3 |
 | Parent including siblings | 8 | 8 | 0 |
 
-Run `uv run --locked cgscope --pid "$pid" --json` from a checkout, preferably outside the affected group. The v0.1.0 wheel predates this feature. The same fields appear in `inspect_cgroup_limits` when running the server from source.
+From a checkout that includes this section, try `uv run --locked cgscope --pid "$$" --json` to inspect your shell. Replace `$$` with the worker's Linux PID and run the command outside the affected group if possible.
+
+The v0.1.0 wheel used in the CLI and MCP examples doesn't return `pids`. To get these fields in `inspect_cgroup_limits`, launch the server with `uv run --locked --directory /path/to/cgscope-mcp cgscope-mcp`, using the absolute path to that checkout.
 
 - `pids.value` is 4. Its `source` is the worker's `pids.max`.
 - `pids.remaining` is 0. Its `remaining_source` is the parent's `pids.max`. Check sibling workloads there. Each finite cap in `evidence` has a `current` entry with the matching count, path and read status.

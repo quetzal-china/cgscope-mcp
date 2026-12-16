@@ -36,7 +36,9 @@ uv run cgscope --pid "$$"
 | worker | 1 | 4 | 3 |
 | 包含兄弟任务的父组 | 8 | 8 | 0 |
 
-从源码目录执行 `uv run --locked cgscope --pid "$pid" --json`，把 `$pid` 换成目标进程号。尽量从受限组外查询，以免排障命令也无法启动。源码版 MCP 工具返回同样的字段。已发布的 v0.1.0 wheel 尚不包含这项功能。
+在包含本节的源码目录执行 `uv run --locked cgscope --pid "$$" --json`，先查当前 shell。把 `$$` 换成目标进程的 Linux PID，尽量从受限组外查询，以免排障命令也无法启动。
+
+CLI 和 MCP 示例使用的 v0.1.0 wheel 不返回 `pids`。如需在 MCP 客户端中查看这些字段，用 `uv run --locked --directory /path/to/cgscope-mcp cgscope-mcp` 启动服务，路径换成该源码目录在 Linux 中的绝对路径。
 
 - `pids.value` 为 4，`source` 指向 worker 的 `pids.max`。
 - `pids.remaining` 为 0，`remaining_source` 指向父组的 `pids.max`。先查共享这一层的其他任务。每条有限上限的 `evidence` 都带有同层 `current` 读数、路径和读取状态。
