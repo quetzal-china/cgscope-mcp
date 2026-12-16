@@ -39,11 +39,13 @@ server = CgroupServer("cgscope-mcp", version=package_version)
 def inspect_cgroup_limits(
     pid: Annotated[int, Field(strict=True, gt=0, le=2**31 - 1)] | None = None,
 ) -> dict[str, Any]:
-    """Report the visible cgroup v2 CPU bandwidth and memory bounds for a process.
+    """Report visible cgroup v2 CPU, memory and task limits for a process.
 
     Supply a PID or thread ID visible in the server's procfs, or omit it to
     inspect the server itself. Threads in threaded cgroups may have different
-    CPU bandwidth limits. The result includes the observed controls and scope.
+    CPU bandwidth limits. For fork failures, compare pids.source (smallest
+    cap) with pids.remaining_source (least headroom, including siblings).
+    Counts include threads. Positive headroom does not guarantee a fork.
     """
     return inspect_target(pid)
 

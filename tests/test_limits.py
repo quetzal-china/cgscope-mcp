@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from cgscope_mcp.cli import render_report
 from cgscope_mcp.limits import _inspect, _read_proc, inspect_limits
 
 
@@ -13,6 +14,9 @@ class PlatformTests(unittest.TestCase):
             result = inspect_limits()
         self.assertEqual(result["status"], "unavailable")
         self.assertEqual(result["cpu"]["status"], "unknown")
+        self.assertEqual(result["pids"]["status"], "unknown")
+        for field in ("value", "source", "remaining", "remaining_source"):
+            self.assertIsNone(result["pids"][field])
 
 
 @unittest.skipUnless(os.name == "posix", "fixtures use POSIX directory descriptors")
@@ -29,11 +33,12 @@ class HierarchyTests(unittest.TestCase):
         self.membership("0::/team/job")
         self.mounts(["12 1 0:25 / /sys/fs/cgroup rw shared:1 - cgroup2 none rw"])
         for level in (self.mount, self.group.parent, self.group):
-            (level / "cgroup.controllers").write_text("cpu memory\n")
+            (level / "cgroup.controllers").write_text("cpu memory pids\n")
         for level in (self.group.parent, self.group):
             (level / "cgroup.type").write_text("domain\n")
             (level / "cpu.max").write_text("max 100000\n")
             (level / "memory.max").write_text("max\n")
+            (level / "pids.max").write_text("max\n")
 
     def membership(self, content):
         (self.proc / "cgroup").write_text(content + "\n")
@@ -59,21 +64,88 @@ class HierarchyTests(unittest.TestCase):
     def test_unlimited_nonroot_and_natural_root_absence(self):
         result = _inspect(self.root)
         self.assertEqual(result["mount"]["ancestor_visibility"], "hierarchy_root")
-        for name in ("cpu", "memory"):
+        for name in ("cpu", "memory", "pids"):
             self.assertEqual(result[name]["status"], "unlimited")
             self.assertIsNone(result[name]["value"])
             self.assertEqual(result[name]["evidence"][-1]["status"], "hierarchy_root")
+        self.assertIsNone(result["pids"]["remaining"])
+        self.assertIsNone(result["pids"]["remaining_source"])
+
+    def test_parent_can_run_out_of_tasks_before_the_lower_leaf_limit(self):
+        (self.group / "pids.max").write_text("4")
+        (self.group / "pids.current").write_text("1")
+        (self.group.parent / "pids.max").write_text("8")
+        for used, remaining in ((7, 1), (8, 0)):
+            with self.subTest(used=used):
+                (self.group.parent / "pids.current").write_text(str(used))
+                pids = _inspect(self.root)["pids"]
+                self.assertEqual(pids["unit"], "tasks")
+                self.assertEqual(pids["status"], "limited")
+                self.assertEqual(pids["value"], 4)
+                self.assertEqual(pids["source"], "/sys/fs/cgroup/team/job/pids.max")
+                self.assertEqual(pids["remaining"], remaining)
+                self.assertEqual(pids["remaining_source"], "/sys/fs/cgroup/team/pids.max")
+                self.assertEqual(pids["evidence"][1]["current"], {
+                    "path": "/sys/fs/cgroup/team/pids.current", "raw": str(used), "status": "read",
+                })
+
+        text = render_report(dict(_inspect(self.root), target_pid=123))
+        self.assertIn("Tightest visible limit: /sys/fs/cgroup/team/job/pids.max", text)
+        self.assertIn("Smallest observed task margin: 0 at /sys/fs/cgroup/team/pids.max", text)
+        self.assertIn("/sys/fs/cgroup/team/pids.current = 8", text)
+
+    def test_task_count_above_limit_clamps_to_zero_and_ties_prefer_leaf(self):
+        for level in (self.group, self.group.parent):
+            (level / "pids.max").write_text("1")
+            (level / "pids.current").write_text("2")
+        pids = _inspect(self.root)["pids"]
+        self.assertEqual(pids["remaining"], 0)
+        self.assertEqual(pids["source"], "/sys/fs/cgroup/team/job/pids.max")
+        self.assertEqual(pids["remaining_source"], pids["source"])
+
+    def test_missing_or_invalid_task_count_preserves_known_limits(self):
+        (self.group / "pids.max").write_text("4")
+        (self.group.parent / "pids.max").write_text("8")
+        (self.group.parent / "pids.current").write_text("6")
+        for status, raw in (("missing", None), ("invalid", "max")):
+            with self.subTest(status=status):
+                if raw is not None:
+                    (self.group / "pids.current").write_text(raw)
+                result = _inspect(self.root)
+                pids = result["pids"]
+                self.assertEqual(result["status"], "partial")
+                self.assertEqual(pids["status"], "partial")
+                self.assertEqual(pids["value"], 4)
+                self.assertEqual(pids["remaining"], 2)
+                self.assertEqual(pids["remaining_source"], "/sys/fs/cgroup/team/pids.max")
+                self.assertEqual(pids["evidence"][0]["current"]["status"], status)
+                self.assertIsNone(pids["evidence"][0]["current"]["raw"])
+
+    def test_symlinked_task_count_cannot_supply_remaining_tasks(self):
+        (self.group / "pids.max").write_text("4")
+        (self.root / "other").write_text("3")
+        (self.group / "pids.current").symlink_to(self.root / "other")
+        pids = _inspect(self.root)["pids"]
+        self.assertEqual(pids["status"], "partial")
+        self.assertEqual(pids["value"], 4)
+        self.assertIsNone(pids["remaining"])
+        self.assertIsNone(pids["remaining_source"])
+        self.assertIsNone(pids["evidence"][0]["current"]["raw"])
 
     def test_namespace_root_may_hide_tighter_ancestors(self):
         self.mounts(["12 1 0:25 / /sys/fs/cgroup/team rw - cgroup2 none rw"])
         self.membership("0::/job")
         (self.group.parent / "cpu.max").write_text("25000 100000")
+        (self.group.parent / "pids.max").write_text("8")
+        (self.group.parent / "pids.current").write_text("5")
         result = _inspect(self.root)
         self.assertEqual(result["mount"]["ancestor_visibility"], "subtree")
         self.assertEqual(result["cpu"]["status"], "partial")
         self.assertEqual(result["cpu"]["value"], 0.25)
         self.assertEqual(result["memory"]["status"], "partial")
         self.assertIsNone(result["memory"]["value"])
+        self.assertEqual(result["pids"]["status"], "partial")
+        self.assertEqual(result["pids"]["remaining"], 3)
         self.assertTrue(result["notes"])
 
     def test_broad_mount_beats_subtree_bind_mount(self):
@@ -204,3 +276,4 @@ class HierarchyTests(unittest.TestCase):
             result = _inspect(self.root)
         self.assertEqual(result["status"], "unavailable")
         self.assertEqual(result["cpu"]["evidence"], [])
+        self.assertEqual(result["pids"]["evidence"], [])

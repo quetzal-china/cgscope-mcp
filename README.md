@@ -4,7 +4,7 @@
 
 A worker can show `memory.max = max` and still hit a 512 MiB ceiling. The limit may be one directory up. We saw this with a pair of user systemd units on Debian WSL. gVisor reported the same problem in a Kubernetes pod. [gVisor issue #9580](https://github.com/gvisor/gvisor/issues/9580)
 
-Give cgscope a Linux PID. It walks the visible cgroup v2 hierarchy and shows where that task gets its CPU and memory limits. It works as a CLI or as one read-only tool in an MCP client.
+Give cgscope a Linux PID. It walks the visible cgroup v2 hierarchy and shows where that task gets its CPU and memory limits. It works as a CLI or as one read-only tool in an MCP client. The source checkout also [traces task limits](#why-can-fork-fail-at-14-tasks).
 
 ## Try the CLI
 
@@ -26,6 +26,22 @@ uv run cgscope --pid "$$" --json
 Use a PID as numbered in the server's procfs. You can pass the PID of a running build worker or service visible to your user. Omitting it inspects the CLI or MCP server process itself. In a threaded cgroup, different threads of a process can have different CPU limits. A query describes the task at that PID or TID. The CLI returns exit status 1 when it cannot inspect the target, and 2 for invalid arguments.
 
 If you tried it during a slow or failed job, [tell us whether it changed your next step](https://github.com/quetzal-china/cgscope-mcp/issues/1). A case where the build log already had the answer is useful too.
+
+## Why can fork fail at 1/4 tasks?
+
+One worker used just one of four task slots. When a sibling added a thread, the worker's next `fork()` failed with `EAGAIN`. Raising the worker's cap would have left the parent full.
+
+| Cgroup | `pids.current` | `pids.max` | Observed margin |
+|---|---:|---:|---:|
+| Worker | 1 | 4 | 3 |
+| Parent including siblings | 8 | 8 | 0 |
+
+Run `uv run --locked cgscope --pid "$pid" --json` from a checkout, preferably outside the affected group. The v0.1.0 wheel predates this feature. The same fields appear in `inspect_cgroup_limits` when running the server from source.
+
+- `pids.value` is 4. Its `source` is the worker's `pids.max`.
+- `pids.remaining` is 0. Its `remaining_source` is the parent's `pids.max`. Check sibling workloads there. Each finite cap in `evidence` has a `current` entry with the matching count, path and read status.
+
+Threads count as tasks. At each finite limit, cgscope subtracts usage at that level and clamps negative results to zero. It keeps the smallest observed margin, preferring the closest group on ties. Missing counts or hidden ancestors can make the result partial. A null margin means no usable pair was observed. Reads happen at different times, and even a positive margin can't guarantee a fork. In a separate test, lowering just the worker's `RLIMIT_NPROC` produced the same error with three slots left. [Kernel PID controller](https://docs.kernel.org/admin-guide/cgroup-v2.html#pid) · [Other causes of EAGAIN](https://man7.org/linux/man-pages/man2/fork.2.html)
 
 ## Connect an MCP client
 

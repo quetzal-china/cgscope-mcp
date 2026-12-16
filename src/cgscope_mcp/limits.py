@@ -1,4 +1,4 @@
-"""Inspect CPU bandwidth and memory ceilings along the visible cgroup v2 hierarchy."""
+"""Inspect CPU bandwidth, memory and task limits along the visible cgroup v2 hierarchy."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from pathlib import Path, PurePosixPath
 
 _PROC_LIMIT = 4 * 1024 * 1024
 _MAX_LEVELS = 128
+_UNITS = {"cpu": "cores", "memory": "bytes", "pids": "tasks"}
 _ESCAPES = {r"\040": " ", r"\011": "\t", r"\012": "\n", r"\134": "\\"}
 
 
@@ -64,8 +65,11 @@ def _mounts(text: str) -> tuple[list[_Mount], list[PurePosixPath]]:
     return candidates, points
 
 
-def _empty_resource(unit: str) -> dict:
-    return {"status": "unknown", "value": None, "unit": unit, "source": None, "evidence": []}
+def _empty_resource(name: str) -> dict:
+    result = {"status": "unknown", "value": None, "unit": _UNITS[name], "source": None, "evidence": []}
+    if name == "pids":
+        result.update(remaining=None, remaining_source=None)
+    return result
 
 
 def _empty() -> dict:
@@ -74,8 +78,7 @@ def _empty() -> dict:
         "status": "unavailable",
         "membership": None,
         "mount": None,
-        "cpu": _empty_resource("cores"),
-        "memory": _empty_resource("bytes"),
+        **{name: _empty_resource(name) for name in _UNITS},
         "notes": [],
     }
 
@@ -177,14 +180,27 @@ def _parse(raw: str, cpu: bool) -> int | Fraction | None:
     return None if raw == "max" else _uint(raw)
 
 
+def _task_count(view: _View, level: PurePosixPath) -> tuple[dict, int | None]:
+    path = level / "pids.current"
+    status, raw = view.read(path)
+    count = None
+    if status == "read":
+        try:
+            count = _uint(raw)
+        except ValueError:
+            status, raw = "invalid", None
+    return {"path": str(path), "status": status, "raw": raw}, count
+
+
 def _resource(view: _View, levels: list[PurePosixPath], resource: str, *,
               full_root: bool, incomplete: bool) -> dict:
     cpu = resource == "cpu"
-    result = _empty_resource("cores" if cpu else "bytes")
+    result = _empty_resource(resource)
     best = None
     observed = False
     for level in levels:
         path = level / (resource + ".max")
+        bound = None
         status, raw = view.read(path)
         if status == "read":
             try:
@@ -210,7 +226,18 @@ def _resource(view: _View, levels: list[PurePosixPath], resource: str, *,
                     status = "controller_inactive"
         if status not in {"limited", "unlimited", "hierarchy_root", "controller_inactive"}:
             incomplete = True
-        result["evidence"].append({"path": str(path), "status": status, "raw": raw})
+        item = {"path": str(path), "status": status, "raw": raw}
+        if resource == "pids" and bound is not None:
+            # Ancestors count sibling tasks too. Compare each limit against
+            # its own usage, even when the leaf has a smaller static limit.
+            item["current"], count = _task_count(view, level)
+            if count is None:
+                incomplete = True
+            else:
+                remaining = max(0, bound - count)
+                if result["remaining"] is None or remaining < result["remaining"]:
+                    result.update(remaining=remaining, remaining_source=str(path))
+        result["evidence"].append(item)
     if best is not None:
         result["value"] = float(best) if cpu else best
     if observed:
@@ -276,11 +303,11 @@ def _inspect(root: Path, *, live: bool = False, membership_file: Path | None = N
     truncated = levels[-1] != mount.point
     if truncated:
         result["notes"].append("Ancestor traversal reached the inspection depth limit.")
-    for name in ("cpu", "memory"):
+    for name in _UNITS:
         result[name] = _resource(view, levels, name, full_root=full_root and not truncated,
                                  incomplete=not full_root or truncated)
     result["status"] = "partial" if any(result[n]["status"] in ("unknown", "partial")
-                                        for n in ("cpu", "memory")) else "ok"
+                                        for n in _UNITS) else "ok"
     # The kernel may migrate a task while the files are being sampled.
     try:
         stable = _read_proc(membership_file) == membership_text

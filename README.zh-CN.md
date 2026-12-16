@@ -27,6 +27,22 @@ uv run cgscope --pid "$$"
 
 父组给了 8 核带宽、worker 自身只分到 2 核时，我们测到 libuv v1.53.0 报告有 8 核可用，上游修复后返回 2。把父子配额对调，cgscope 仍读到 2 核，指出的限额文件从子组移到了父组。要调整配额时，这个路径能告诉你该查哪一层。[查看实测对照](docs/reproduce.md#when-a-runtime-reports-eight-cpus-for-a-two-cpu-quota)
 
+## 为什么任务数只用了 1/4，fork 还是失败了？
+
+在 Debian 实验里，worker 只有一个任务。兄弟组多开一个线程后，worker 的下一次 `fork()` 返回了 `EAGAIN`。这时即使调高 worker 自己的上限，父组依然没有空位。
+
+| 层级 | `pids.current` | `pids.max` | 观测余量 |
+|---|---:|---:|---:|
+| worker | 1 | 4 | 3 |
+| 包含兄弟任务的父组 | 8 | 8 | 0 |
+
+从源码目录执行 `uv run --locked cgscope --pid "$pid" --json`，把 `$pid` 换成目标进程号。尽量从受限组外查询，以免排障命令也无法启动。源码版 MCP 工具返回同样的字段。已发布的 v0.1.0 wheel 尚不包含这项功能。
+
+- `pids.value` 为 4，`source` 指向 worker 的 `pids.max`。
+- `pids.remaining` 为 0，`remaining_source` 指向父组的 `pids.max`。先查共享这一层的其他任务。每条有限上限的 `evidence` 都带有同层 `current` 读数、路径和读取状态。
+
+线程也占名额。逐层用上限减去同层任务数，负值按 0 处理，取最小余量。并列时优先显示离目标最近的一层。读不到计数或祖先不可见时，结果可能是 `partial`。没有可计算的读数对时，余量为 `null`。这些文件分次读取，有余量也无法保证下一次创建成功。对照实验里，仅调低进程的 `RLIMIT_NPROC` 就能让剩余 3 个名额的 worker 也报同样的错误。[内核计数语义](https://docs.kernel.org/admin-guide/cgroup-v2.html#pid) · [fork 的其他失败原因](https://man7.org/linux/man-pages/man2/fork.2.html)
+
 ## 接入桌面上的 MCP 客户端
 
 Windows 客户端可以用 `wsl.exe` 在工作进程所在的发行版启动发布版。先在该发行版的终端运行 `command -v uvx`，将输出的绝对路径填入下面的配置。发行版名称与 `wsl -l -q` 列出的名称一致。

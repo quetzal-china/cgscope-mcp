@@ -33,6 +33,7 @@ class ContainerReportTests(unittest.TestCase):
         for name, value, unit, raw in (
             ("cpu", 0.5, "cores", cpu_raw),
             ("memory", 512 * 1024**2, "bytes", memory_raw),
+            ("pids", 64, "tasks", "64"),
         ):
             with self.subTest(resource=name):
                 resource = report[name]
@@ -46,11 +47,19 @@ class ContainerReportTests(unittest.TestCase):
                 self.assertEqual(evidence[0]["status"], "limited")
                 self.assertEqual(evidence[0]["raw"], raw)
 
+        pids = report["pids"]
+        self.assertEqual(pids["remaining_source"], pids["source"])
+        # The CLI was alive when it sampled itself, but has now exited.
+        current = pids["evidence"][0]["current"]
+        self.assertEqual(current["path"], str(cgroup / "pids.current"))
+        self.assertGreaterEqual(int(current["raw"]), 2)
+        self.assertEqual(pids["remaining"], 64 - int(current["raw"]))
+
     def test_missing_pid_has_unknown_limits(self):
         report = self.cli_report(pid=2**31 - 1, expected_exit=1)
         self.assertEqual(report["status"], "unavailable")
         self.assertIsNone(report["mount"])
-        for name in ("cpu", "memory"):
+        for name in ("cpu", "memory", "pids")
             resource = report[name]
             self.assertEqual(resource["status"], "unknown")
             self.assertIsNone(resource["value"])

@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Test a private cgroup with finite CPU and memory
+      - name: Test a private cgroup with finite CPU, memory and task limits
         env:
           PYTHON_DIGEST: sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
         run: |
@@ -24,7 +24,7 @@ jobs:
             image="docker.io/library/python:3.13-slim@$PYTHON_DIGEST"
             docker pull "$image"
           fi
-          docker run --rm --pull=never --cgroupns=private --cpus=0.5 --memory=512m \
+          docker run --rm --pull=never --cgroupns=private --cpus=0.5 --memory=512m --pids-limit=64 \
             --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
             --user=65534:65534 --env PYTHONPATH=/src --env PYTHONDONTWRITEBYTECODE=1 \
             --mount "type=bind,src=$GITHUB_WORKSPACE/src,dst=/src,readonly" \
