@@ -33,6 +33,12 @@ def test_inspect_cgroup_limits_over_stdio():
                 assert report["scope"] == "visible_cgroup_v2"
                 assert report["status"] in {"ok", "partial", "unavailable"}
                 assert report["target_pid"] > 0
+                pids = report["pids"]
+                assert pids["unit"] == "tasks"
+                assert (pids["remaining"] is None) == (pids["remaining_source"] is None)
+                if pids["remaining"] is not None:
+                    level = next(e for e in pids["evidence"] if e["path"] == pids["remaining_source"])
+                    assert pids["remaining"] == max(0, int(level["raw"]) - int(level["current"]["raw"]))
                 if "pid" in arguments:
                     assert report["target_pid"] == arguments["pid"]
                 else:
